@@ -47,6 +47,10 @@ jobs:
           fi
 
       - name: Publish
+        env:
+          # setup-node exports the GitHub token as NODE_AUTH_TOKEN; make npm
+          # actually fall through to OIDC Trusted Publishing.
+          NODE_AUTH_TOKEN: ''
         run: npm publish --provenance --access public
 
       - name: Cleanup npmrc
