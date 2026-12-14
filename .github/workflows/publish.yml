@@ -35,6 +35,17 @@ jobs:
       # identity through the id-token permission above. The legacy NPM_TOKEN
       # secret is intentionally not injected here anymore: a stale token made
       # npm answer the publish request with 404.
+      # setup-node writes its default GitHub token into .npmrc; clear that
+      # line so npm actually takes the OIDC path, and use npm >= 11.5.1
+      # (the first release with Trusted Publishing support).
+      - name: Prepare npm Trusted Publishing
+        run: |
+          npm install --global npm@latest
+          npm --version
+          if [ -n "${NPM_CONFIG_USERCONFIG:-}" ]; then
+            printf 'registry=https://registry.npmjs.org\n' > "$NPM_CONFIG_USERCONFIG"
+          fi
+
       - name: Publish
         run: npm publish --provenance --access public
 
