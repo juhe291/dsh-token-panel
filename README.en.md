@@ -3,7 +3,7 @@
 # dsh-token-panel
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.4.7-blue?style=flat-square)](https://github.com/juhe291/dsh-token-panel/releases)
+[![Version](https://img.shields.io/badge/version-0.5.0-blue?style=flat-square)](https://github.com/juhe291/dsh-token-panel/releases)
 [![Platform](https://img.shields.io/badge/platform-web-cyan?style=flat-square)](https://github.com/juhe291/dsh-token-panel)
 [![Topic: dsh-plugin](https://img.shields.io/badge/topic-dsh--plugin-8A2BE2?style=flat-square)](https://github.com/topics/dsh-plugin)
 
@@ -17,9 +17,12 @@
 
 | 💰 **Per-model pricing** | flash / pro each billed at official rates — sessions that switch models stay accurate |
 |---|---|
-| ⏱️ **Auto peak/off-peak** | switches to peak/off-peak pricing **automatically** at the 2026-08-17 revision — no config change |
+| 🧾 **Event-ledger billing** | reads each provider usage's model, provider and request time; includes `compaction/summary` and auxiliary LLM calls; historical amounts are frozen so price edits only affect new usage |
+| 🔍 **Native search billing** | captures real usage from the official DeepSeek search response; unobserved calls become daily coverage gaps, with optional per-call `searchEstimateCny` estimates shown separately |
+| ⏱️ **Auto official schedule** | prices each usage settlement at its own instant with the official DeepSeek table (8/17 peak/off-peak revision, 9/10 Flash price cut, weekday/weekend/holiday rules) — no config change |
 | 🫧 **Hover to inspect values** | Steam-style follow bubble on live curves, per-point hover bubble on stats curves |
-| 🧊 **Frosted glass panel** | translucent frosted glass, consistent across light/dark, pill most transparent |
+| 🧊 **Liquid glass panel** | stronger backdrop blur/saturation, refractive highlights, a specular top rim and layered ambient shadows in both light and dark themes; the pill is the glassiest. Switch back to ordinary frosted glass in DSH Settings |
+| 🔄 **Update check** | one-click check for the latest GitHub release from DSH Settings, with a link to the release page (10-minute cache; falls back to raw package.json when the API is unavailable) |
 | 🎛️ **Time scrubber** | look back through live history, pan stats to earlier periods |
 | ✏️ **Click-to-edit budget / balance** | inline editing in the stats view; balance decreases locally with token consumption |
 | 🖱️ **Drag + long-press menu** | four corner presets + custom default position, remembered across reloads |
@@ -38,7 +41,7 @@
 ### From npm
 
 ```sh
-dsh plugin --profile web add dsh-token-panel@0.4.7
+dsh plugin --profile web add dsh-token-panel@0.5.0
 ```
 
 The npm package ships the built `lib/` artifacts — **no local build needed**. Use the **current latest version** in the command (bump it on each new release, see [Publishing a release](#publishing-a-release)).
@@ -117,9 +120,15 @@ dsh plugin --profile web remove dsh-token-panel
 ### Stats view
 
 - **Cumulative consumption** headline in one line (total tokens + ≈¥ cost)
-- **Editable budget / balance**: click a value to edit inline (Enter to save / Esc to cancel); the balance decreases locally with token consumption (persists across reloads), falling back to the API-fetched official balance when unset
+- **Read-only API balance + editable local balance**: the stats view has an **API balance** row from `/balance` (DSH 0.3 async credentials + `{ value }`) with a refresh button. The **local balance** is click-to-edit (Enter saves / Esc cancels), decreases locally by estimated token cost, and can be cleared with "Use API balance". A saved baseline from the old basis is discarded and the API balance is shown again
 - **Daily / Monthly** switch: trend curve + detail list (collapsed by default, "Expand all" to see everything); hovering a plotted point pops a bubble with that day's / month's token value (the current day / month is skipped — its label is already shown); a **time scrubber** under the curve pans to earlier periods (defaults to the most recent 14 days / 6 months)
-- Usage is persisted per day (JSONL) and survives restarts
+- Usage is persisted as an event ledger (daily JSONL deltas + frozen `price-ledger.json` + cold-session `ledger-cache.json`) and survives restarts
+
+### DSH Settings
+
+- **Hide HUD**: hides the entire panel (pill included)
+- **Glass effect**: `Liquid glass` (default, with refractive highlights) / `Frosted` (quieter, cheaper to render) — switches immediately and is saved in this browser
+- **Check for updates**: compares the installed version with the latest GitHub Releases tag (semver, prerelease-aware), shows the release page link when newer, cached for 10 minutes
 
 ---
 
@@ -146,15 +155,21 @@ A compact pill in the bottom-right corner shows the total token pressure in real
 | Daily / Monthly | Independent switch: trend curve + detail list (collapsed by default, "Expand all" to see every day / month) |
 | Trend curves | SVG curves over days / months with M/D date ticks and Y-axis labels; hovering a plotted point pops a bubble with that day's / month's token value; a **time scrubber** below pans to earlier periods (defaults to the most recent 14 days / 6 months) |
 | Cumulative total | One-line headline: total tokens consumed plus the ≈¥ estimated cost |
-| Budget & balance | **Click values to edit inline** (Enter saves / Esc cancels); budget shows used-this-month / total with a progress bar (red over budget); balance decreases locally with token consumption, falling back to the API-fetched official balance when unset |
-| Durable | Usage is written to per-day JSONL logs on disk — **survives restarts** |
+| Budget & balance | Budget / local balance are **click-to-edit** (Enter saves / Esc cancels); budget shows used-this-month / total with a progress bar (red over budget). The API balance is shown separately (read-only, refreshable); the local balance decreases by estimated token cost and can be reset to use the API balance |
+| Durable | Event ledger + frozen amounts + cold-session cache on disk — **survives restarts** |
 
 > ⚠️ **Number scale note**: the stats view's "Daily / Monthly" figures are **cumulative historical consumption** (input + output + **cache reads** summed); cache reads usually dominate, so a single day can reach hundreds of millions of tokens (displayed with the M suffix). The live view, by contrast, shows **current context pressure** (tokens in context right now, typically tens of thousands — k suffix). **These are two different quantities**; seeing "live 400k / stats 100M" is expected, not a bug. The `≈` number on a session row is that session's cumulative consumption, and the `¥` figure is its estimated cost — both matching the stats-view scale.
 
 ### 💰 Cost Estimation
 
-- **Per-model pricing**: built-in tables for `deepseek-v4-flash` and `deepseek-v4-pro` (cache hit / uncached input / output billed separately); sessions and stats are priced by the model each session actually used, so a session that switched models is never billed entirely at one rate
-- **auto price mode** (default): uses the flat legacy rates until 2026-08-17 00:00 Beijing time, then automatically switches to DeepSeek's official peak/off-peak schedule (peak 9-12 & 14-18); the footer badge shows "flat rate / peak rate / off-peak rate" accordingly — no config change needed
+- **Per-request pricing**: the host reads every provider-reported `usage` from the DSH session events — `assistant/message`, usage in `assistant/attempt`, and **`compaction/summary` calls** (which are not part of the `tokenUsage` projection) — and prices it with the request's **routed model** (`message.source.model`) at its **`step/start` request time**; sessions that switch models, peak/off-peak boundaries, price cuts and fork-seed deduplication are all handled at the time each request happened (history is never re-priced at today's rate)
+- **Built-in official DeepSeek tables (CNY / 1M tokens)**: `deepseek-flash` / `deepseek-v4-flash` (including vision/beta aliases) and `deepseek-v4-pro`, with cache hit / cache miss / output billed separately; the 2026-08-17 peak/off-peak revision, the 2026-09-10 12:00 Flash price cut and retired-model aliases are built in
+- **Provider + model matching**: official prices apply only to `deepseek-official` / `deepseek-account`; the same model through a third-party relay is unpriced. Custom `modelPrices` may use a `provider:model` key (higher priority than a bare `model` key)
+- **Auxiliary calls included**: an `llm/stream` listener captures purpose-tagged non-conversation calls (`session-title` / `auto-review` / `timeline-report`, ...) and stores their usage in the plugin-owned `aux-usage.jsonl` (never mutating the session log). `compaction` is skipped (already covered by `compaction/summary`)
+- **Frozen historical amounts**: each settlement's amount is stored in `price-ledger.json` when first priced; later `modelPrices` edits affect only new calls. Explicit reprice: `POST /plugins/dsh-token-panel/reprice?confirm=1` (backs up `price-ledger.before-reprice-<timestamp>.json` first)
+- **Peak windows**: Beijing time Monday–Friday (excluding Chinese statutory holidays) 09:00–12:00 and 14:00–18:00; everything else — including all of weekends and statutory holidays — is off-peak. Calculations use fixed UTC boundaries, independent of the display timezone
+- **auto price mode** (default): no manual switching — each usage settlement is priced with the official schedule effective at its own instant; the footer badge still shows "flat rate / peak rate / off-peak rate"
+- `modelPrices` is now an **optional custom override** (an explicit entry overrides the official table); **models with no matching price are never billed as Flash** — their tokens are still counted and their cost shows as "unpriced" (or a `+` for a mixed total). There is no global fallback price anymore
 - Display-only estimates — the provider dashboard is authoritative.
 
 ---
@@ -168,71 +183,68 @@ In your profile's `cordis.patch.yml` (or the plugin section of `settings.yaml`):
   name: dsh-token-panel
   config:
     pollInterval: 1500          # live poll interval (ms)
-    priceMode: auto             # auto = flat until 2026-08-17, then peak-offpeak automatically; flat / peak-offpeak to pin
-    # Global fallback prices (models not listed in modelPrices; defaults = flash rates)
-    pricePerMInput: 1           # uncached input price (CNY / 1M tokens)
-    pricePerMCacheRead: 0.02    # cache-hit price (CNY / 1M tokens)
-    pricePerMOutput: 2          # output price (CNY / 1M tokens)
-    # Peak / off-peak fallback (when peak-offpeak is active)
-    pricePeakInput: 3           # peak uncached input
-    pricePeakCacheRead: 0.1     # peak cache-hit
-    pricePeakOutput: 9          # peak output
-    priceOffpeakInput: 1.5      # off-peak uncached input
-    priceOffpeakCacheRead: 0.05 # off-peak cache-hit
-    priceOffpeakOutput: 4.5     # off-peak output
-    # Per-model price tables (CNY / 1M tokens): sessions and stats bill by the model actually used
-    modelPrices:
-      deepseek-v4-flash:
-        flat:    { hit: 0.02,  miss: 1,   output: 2 }
-        peak:    { hit: 0.10,  miss: 3,   output: 9 }
-        offpeak: { hit: 0.05,  miss: 1.5, output: 4.5 }
-      deepseek-v4-pro:
-        flat:    { hit: 0.025, miss: 3,   output: 6 }
-        peak:    { hit: 0.30,  miss: 9,   output: 27 }
-        offpeak: { hit: 0.15,  miss: 4.5, output: 13.5 }
+    priceMode: auto             # auto = official schedule at each usage instant (historical revisions included); flat / peak-offpeak pin the legacy manual tables
+    # Optional custom per-model overrides (CNY / 1M tokens, three tiers). Omit
+    # to use the built-in official schedule; do NOT repeat the official table
+    # here or it will shadow the time-aware official rates.
+    # Models with neither an official nor a custom rate show as "unpriced"
+    # (tokens still counted, cost excluded).
+    # modelPrices:
+    #   some-model:
+    #     flat:    { hit: 0, miss: 0, output: 0 }
+    #     peak:    { hit: 0, miss: 0, output: 0 }
+    #     offpeak: { hit: 0, miss: 0, output: 0 }
     budgetMonthly: 0            # monthly budget (CNY); 0 disables (or click the value in the stats view to set it)
+    # searchEstimateCny: 0.02    # optional per-call estimate for search usage we could not observe; 0 = gaps only
     # dataDir: ~/.dsh/cache/dsh-token-panel   # durable log directory (optional)
 ```
 
 | Key | Default | Description |
 |---|---|---|
 | `pollInterval` | `1500` | Browser live-poll interval (ms) |
-| `priceMode` | `auto` | Pricing mode: `auto` switches from flat to peak/off-peak automatically at 2026-08-17 00:00 Beijing time; `flat` / `peak-offpeak` pin a mode |
-| `pricePerM*` | `1 / 0.02 / 2` | Global fallback prices per 1M tokens (CNY, display only) |
-| `pricePeak*` | `3 / 0.1 / 9` | Peak-period fallback prices (Beijing 9-12, 14-18) |
-| `priceOffpeak*` | `1.5 / 0.05 / 4.5` | Off-peak fallback prices |
-| `modelPrices` | built-in flash + pro | Per-model price tables (flat / peak / off-peak tiers); override or add models |
+| `priceMode` | `auto` | Pricing mode: `auto` prices each usage at the official schedule effective at that instant (8/17 and 9/10 revisions, holidays included); `flat` / `peak-offpeak` pin the manual mode |
+| `pricePerM*` / `pricePeak*` / `priceOffpeak*` | deprecated | Kept only for config compatibility; ignored. Unknown models have no fallback price |
+| `modelPrices` | `{}` | Optional custom overrides (flat / peak / off-peak tiers); keys may be `model` or a higher-priority `provider:model` (e.g. `openrouter:deepseek-v4-flash`) |
 | `budgetMonthly` | `0` | Monthly budget (CNY); >0 shows a budget bar, or click the value in the stats view to set it directly |
+| `searchEstimateCny` | `0` | Fallback estimate per native DeepSeek search whose real usage was not observed (CNY/call). Captured searches always use their exact usage and are never double-counted; 0 = no estimate, only report the coverage gap |
 | `hidden` | `false` | `true` hides the entire HUD (pill + panel); also reachable via the long-press menu "Hide HUD" and a visual switch in DSH settings — no config editing needed |
 | `dataDir` | `~/.dsh/cache/dsh-token-panel` | Durable usage-log directory |
 
-> Built-in defaults match the official DeepSeek tables (flat legacy rates before 2026-08-17, peak/off-peak after). Adjust `modelPrices` for other models/providers.
+> Built-in official table: flat rates before 2026-08-17, peak/off-peak from 8/17, and the Flash price cut at 2026-09-10 12:00 Beijing (Pro rates unchanged since 8/17). Peak is Monday–Friday (excluding Chinese statutory holidays) 09:00–12:00 and 14:00–18:00 Beijing. Use `modelPrices` for other models/providers.
+> **Unpriced models**: a model with neither an official rate nor a `modelPrices` entry is never estimated at the Flash rate; its tokens still count and its cost shows "unpriced" (or `¥x.xx+` when the total mixes priced and unpriced usage).
+> **Native DeepSeek search**: the plugin observes the official `/anthropic/v1/messages` response inside `web.search`; real usage is billed at that model's rate and the request time (`search-usage.jsonl`). If usage cannot be read it only records a coverage gap (`search-coverage.json`); setting `searchEstimateCny > 0` estimates those calls per call. The stats view shows exact / estimated / uncovered separately.
 
 ---
 
 ## Data Storage
 
-Usage logs are appended per day (one JSON delta per line):
+Primary billing comes from per-request usage in DSH session events; the plugin data directory holds these files (plus the legacy `usage-*.jsonl` fallback):
 
 ```
 ~/.dsh/cache/dsh-token-panel/
 ├── usage-2026-08-14.jsonl   # daily usage logs (deltas: input/output/cache read/cache write/model)
 ├── state.json               # last-seen baselines (resume across restarts)
-└── known-sessions.json      # session registry ("Show all" survives restarts)
+├── known-sessions.json      # session registry ("Show all" survives restarts)
+├── price-ledger.json        # frozen amounts for priced settlements
+├── ledger-cache.json        # cold-session ledger fold cache (validated by persistence revision)
+├── aux-usage.jsonl          # auxiliary LLM usage (titles/reviews/etc.; outside session logs)
+├── search-usage.jsonl       # exact native DeepSeek search usage
+└── search-coverage.json     # daily count of searches with no observed usage (90 days)
 ```
 
-Tracked buckets: uncached input, output, cache read, cache write, **model** (deltas). The first observation of a session writes a full baseline, then deltas follow — totals start from the true baseline and never double-count after a restart.
+Tracked buckets: uncached input, output, cache read, cache write, **model** (deltas). The first observation of a session writes a full baseline, then deltas follow. Stats now primarily price the DSH session events (provider usage, routed model and timestamp on each `assistant/message`); the `usage-*.jsonl` files remain as the fallback when `sessionQuery` is unavailable.
 
 ---
 
 ## How It Works
 
-- **Host side** (`src/index.ts`):
+- **Host side** (`src/index.ts` entry / `types.ts` Config + shared types / `service.ts` core service / `http.ts` routes):
   - Aggregates `ctx.tokenMeter.measure()` (pressure/surface), `ctx.sessionProjections.snapshot()` (provider usage/capacity/breakdown), `ctx.sessionTitle.get()` (titles) and `ctx.credentials.resolve('DEEPSEEK_API_KEY')` (official balance)
-  - Serves three HTTP routes: `/plugins/dsh-token-panel/snapshot` (live + per-model price tables), `/plugins/dsh-token-panel/stats` (durable stats), `/plugins/dsh-token-panel/balance` (official balance, 5-min cache)
-  - Persists usage deltas per day (crash-safe: tmp + atomic rename), accumulated per session × model for per-model cost pricing
-  - Filters out empty sessions (0 tokens)
-- **Client side** (`src/client/`): body-portal corner panel, 1.5s live poll + 10s stats poll + 60s balance poll, SVG curves, DSH design-token theming, **en/zh locale** following the DSH language setting, current-session tracking via `ctx.sessions.list`; budget/balance stored in localStorage (click values to edit inline)
+  - Event ledger (`billing.ts`) folds provider usage from session events per request, priced by actual provider+model and the official schedule; `price-ledger.json` freezes historical amounts, `ledger-cache.json` accelerates cold sessions, and `aux-usage.jsonl` / `search-usage.jsonl` hold usage that never appears in the session log
+  - Observes `llm/stream` (`auxiliary-usage.ts`) and `fetch` responses inside the `web.search` scope (`search-usage.ts`); never mutates session logs, never reads search text or credentials, and degrades to coverage gaps when capture fails
+  - Serves HTTP routes: `/plugins/dsh-token-panel/snapshot` (live), `/stats` (event-ledger stats), `/balance` (official balance, 5-min cache), `/reprice` (explicit reprice, POST + confirm=1), `/update` (GitHub version check, 10-min cache) and `/image-paste`
+  - Filters out empty sessions (0 tokens); legacy `usage-*.jsonl` is fallback only when `sessionQuery` is unavailable
+- **Client side** (`src/client/`): `TokenHud.tsx` + `StatsView.tsx` / `Sparkline.tsx` / `SessionRow.tsx` + `cost.ts` / `format.ts`; body-portal corner panel, 1.5s live poll + 10s stats poll + 60s balance poll, SVG curves, DSH design-token theming, **en/zh locale** following the DSH language setting, current-session tracking via `ctx.sessions.list`; budget/balance/glass style stored in localStorage (click values to edit inline; glass style also switchable from DSH Settings)
 
 ---
 
@@ -242,6 +254,7 @@ Tracked buckets: uncached input, output, cache read, cache write, **model** (del
 pnpm install
 pnpm build            # tsc host + tsc client + tsdown
 pnpm verify           # artifact consistency (exports/patch/client bundle)
+pnpm test             # 36 regression tests: pricing / ledger / auxiliary / search / update check
 ```
 
 ### Publishing a release
@@ -263,11 +276,17 @@ A: Live shows **current context pressure** (tens of thousands — k units); stat
 **Q: How accurate is the cost estimate?**
 A: It applies official DeepSeek rates by bucket (cache hit / uncached input / output billed separately, with per-model tables for v4-flash and v4-pro). Display-only — always verify against the [DeepSeek platform](https://platform.deepseek.com).
 
-**Q: Do I need to change config after the 2026-08-17 price revision?**
-A: No. The default `priceMode: auto` switches to peak/off-peak pricing automatically at 2026-08-17 00:00 Beijing time, and the footer badge changes from "flat rate" to "peak / off-peak rate" accordingly.
+**Q: How is native DeepSeek search billed?**
+A: Inside the `web.search` scope the plugin observes the real response `usage` from the official search request and prices it with the actual model and request time. When usage cannot be captured it records an "uncovered" call instead of inventing tokens; setting `searchEstimateCny > 0` enables per-call estimates, and the stats view shows exact / estimated / uncovered separately.
+
+**Q: How do I know a new version is available?**
+A: Open DSH Settings → Token Panel → Check for updates. It compares the installed version with the latest GitHub Releases tag and links to the release page when newer (cached for 10 minutes).
+
+**Q: Do I need to change the config after a DeepSeek price revision or model rename?**
+A: No. The default `priceMode: auto` applies the built-in official schedule at each usage's own timestamp (2026-08-17 peak/off-peak, the 2026-09-10 Flash price cut and model aliases are all covered). If DeepSeek announces another price, a plugin update can add it; `modelPrices` works as a temporary override meanwhile.
 
 **Q: Why doesn't the balance match the official one?**
-A: Once you set a balance, it decreases locally by **estimated** cost (estimates may drift slightly from the official bill and exclude discounts/grants). To re-sync, click the balance value and re-enter the official balance; when unset, the panel shows the API-fetched official balance instead.
+A: The stats view shows both: **API balance** is the read-only official figure fetched by `/balance` (the refresh button bypasses the 5-minute cache); **local balance** is the value you calibrated, decreasing locally by **estimated** cost (estimates may drift slightly from the official bill and exclude discounts/grants). Click "Use API balance" to clear the local baseline and fall back to the API balance.
 
 **Q: Why is the curve only the last few minutes?**
 A: Live curves are an in-memory rolling window (600 points ≈ 15 min) and reset on restart; the stats view's daily/monthly curves are backed by durable disk logs and persist.

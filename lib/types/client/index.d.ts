@@ -1,6 +1,6 @@
 /** Browser plugin for the dsh-token-panel HUD. */
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
-import { type TokenHudLocale } from './TokenHud.tsx';
+import type { TokenHudLocale } from './types.ts';
 declare module '@deepseek-ai/dsh-client-ui-slots' {
     interface LocaleNamespaceMap {
         /** dsh-token-panel HUD copy. */

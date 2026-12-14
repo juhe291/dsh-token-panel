@@ -4,6 +4,34 @@
 
 **中文** ｜ [English](CHANGELOG.en.md)
 
+## [0.5.0] - 2026-12-15
+
+### 修复
+
+- **检测更新**：DSH 设置页新增「检测更新」按钮，调用 `/plugins/dsh-token-panel/update?force=1` 检查 GitHub Releases 的 latest tag（`compareVersions` 支持预发布号），显示「已是最新」或「发现新版本 vX.Y.Z + 查看发布页」；结果缓存 10 分钟。releases API 限流/失败时回退读取 master 的 `package.json`。只在点击时发起网络请求，不轮询；不发送任何本机数据。新增 `update-check.test.mjs` 覆盖版本比较、有新版本、已是最新、API 失败回退
+- **液态玻璃 UI 升级**：面板、胶囊、提示气泡、长按菜单与 toast 统一升级为分层玻璃——更高的背景模糊与饱和度、左上层高光/上层镜面反光、顶部镜面边、冷暖折射与内阴影、深色主题独立配比；胶囊悬停时高光轻微滑动（支持 `prefers-reduced-motion` 关闭）。面板圆角 20px，新增余额官网/本地行也沿用新玻璃边界。DSH 设置页新增「玻璃效果」切换：**液态玻璃 / 普通磨砂**（保存在浏览器 localStorage，自动通知 HUD 立即切换；普通磨砂恢复原磨砂外观，深色主题同样适配）
+- **余额问题**：统计视图新增只读「官网余额」行（`/balance` 拉取，带刷新按钮，`?refresh=1` 绕过 5 分钟缓存）和独立可编辑的「本地余额」；手动基线未设置时回退官网值，设置后不再遮蔽官网余额，并提供「使用官网余额」一键清除基线。旧计费口径的 baseline 失效后恢复显示官网余额。已用真实 API key 验证 `fetchBalance`（含 DSH 0.3 的异步 `credentials.resolve()` 返回 `{ value }`）
+- **DSH 0.3 加载修复**：`peerDependencies` 接受 `^0.3.0-rc.2`（同时保留 0.1.x 范围）；`sessionQuery` / `sessionPersistence` 加入 `inject` 并在预加载时检测服务是否就绪，避免 `apply()` 提前执行导致 ledger 永远回退旧 `usage-*.jsonl`（表现为统计金额与旧数据不一致）。在打包的 DSH 0.3 web host 上验证：快照恢复 3020 条结算、总额 ¥60.94，余额路由返回 `available:true`
+- **原生 DeepSeek 搜索计费**：在 `web.search` 的 AsyncLocalStorage 作用域内，仅观察 `POST https://api.deepseek.com/anthropic/v1/messages` 的响应 `usage`，按该次搜索的实际模型与请求发起时刻并通过 frozen ledger 入账（`search-usage.jsonl`）。观测不到时写入每日覆盖缺口 `search-coverage.json`（保留 90 天）而非编造 token。新增 `searchEstimateCny`（默认 0）：仅对缺口按次估算并计入日/月成本；统计视图分别显示精确次数/金额、估算次数/金额、未覆盖次数。捕获由 `web.search` 包装和 `fetch` 的 `response.json()` 窄包装实现，不改请求/返回值、不读取搜索正文或凭据，卸载时恢复
+- **计费引擎改为按官方时间表逐请求计价**：
+  - 改为从 DSH 会话事件逐条读取 provider 上报的 usage，按该次请求的实际模型（`message.source.model`）与**发生时间**计价，修复会话切换模型时被整段归到当前模型的问题；重试/替换沿用 tokenUsage projection 的 replace 语义，不重复计费
+  - 补全官方价表时间线：2026-08-17 前 flat 旧价、8/17 起的峰谷价、**2026-09-10 12:00 起 Flash 降价**（peak `0.04 / 2 / 8`、offpeak `0.02 / 1 / 4`，CNY 每百万 tokens；Pro 价不变）；补 `deepseek-flash`、`deepseek-v4.1-flash-expires-on-0910` 等别名
+  - 修正峰谷判定：**仅北京时间周一至周五（不含中国法定节假日）9-12、14-18 为高峰**；周末与法定节假日全天按空闲价（之前一至日都按工作日时段算峰值）
+  - 对照 DSH 社区计费插件补漏：把 **`compaction/summary` 压缩摘要调用**的 usage 计入（它不是 `assistant/message`，不在宿主 `tokenUsage` projection 里，之前漏算）；按 `step/start` 请求发起时刻选峰谷档（旧日志无 step/start 时退回 usage 时刻）；fork 继承的 seed usage 不重复计费
+  - **未定价模型按社区口径处理**：移除全局兜底价（`pricePerM*` / `pricePeak*` / `priceOffpeak*` 字段已弃用、仅为旧配置兼容保留）；未匹配到官方价/`modelPrices` 的模型不再套 Flash 价，token 仍计入但费用显示「未定价」，混合总量显示 `¥x.xx+`，会话/日/月/汇总均返回 `unpricedModels`
+  - **provider + model 计价**：官方价仅用于 `deepseek-official` / `deepseek-account`；第三方中转上的同名模型不再套官方价（未定价），自定义 `modelPrices` 支持优先级更高的 `provider:model` 键
+- **辅助 LLM 调用计费**：监听 `llm/stream` 捕获带 `purpose` 的调用（`session-title` / `auto-review` / `timeline-report`），写入插件自己的 `aux-usage.jsonl`（不改会话日志，避免 DSH 0.3 把未知的非 ignorable 会话事件判为损坏）；`compaction` 跳过（由 `compaction/summary` 计）
+  - **冻结历史金额**：每个结算首次计价后写入 `price-ledger.json`，后续修改 `modelPrices` 只影响新调用；`POST /plugins/dsh-token-panel/reprice?confirm=1` 可显式重算（先备份 `price-ledger.before-reprice-*.json`）
+  - **会话累计与费用统一口径**：会话行的累计 token 改用 ledger usage（含 `compaction/summary` 与辅助调用），历史会话也能显示使用量与费用；余额 baseline 增加口径版本，旧版本自动失效并提示恢复显示官网余额
+- **性能**：ledger 改为按新增事件增量折叠（不再每轮全量扫描 1.7 万条事件）；冷会话预加载并发度 4，并新增 `ledger-cache.json`——按 persistence revision 校验命中后直接复用磁盘折叠结果，跳过 `readSession` 全量读日志，revision 变化才重读。host 拆分为 `types.ts` / `service.ts` / `http.ts`，client 拆出 `types.ts` / `format.ts` / `Sparkline.tsx` / `StatsView.tsx` / `SessionRow.tsx`（`TokenHud.tsx` 约 1000 行）
+  - 修复官网余额读取：DSH 0.3 的 `credentials.resolve()` 是异步且返回 `{ value }`（旧代码同步读 `.secret`），导致 `/balance` 始终拿不到 API Key、余额一直不可用；现兼容新旧两种返回
+  - `modelPrices` 默认改为 `{}`：不再用打包的静态旧表覆盖官方 schedule；它只作为可选自定义覆盖。历史统计改走事件账本（`assistant/message` 时间/模型），旧 `usage-*.jsonl` 仅在 `sessionQuery` 不可用时兜底
+- **历史成本被按今天费率虚高重算**：8/17 切换到峰谷价后，统计视图把所有历史天数都按今天的峰值价重算（缓存读 ×5、输出 ×4.5），累计成本暴涨；现改为**按每条用量的发生时刻计价**（8/17 前 flat 价、之后按北京时间的峰/闲价），各天成本回归真实
+
+### 新增
+
+- **图片粘贴直发**：在页面任意位置 Ctrl+V 粘贴或拖拽图片，自动保存到本地并作为文字消息（含文件路径）发送给当前会话——纯文本模型也能"看图"（配合视觉技能如 modlens 读取图片内容）；绕开附件门控与适配器丢弃图片块的限制
+
 ## [0.4.7] - 2026-08-15
 
 ### 修复

@@ -13,37 +13,34 @@
       config:
         # Poll cadence hint consumed by the browser panel (ms).
         pollInterval: 1500
-        # Pricing mode: 'auto' = flat table now, switches to peak/off-peak
-        # automatically on 2026-08-17 (the official revision date, Beijing
-        # 9-12 & 14-18 peak). Force 'flat' or 'peak-offpeak' to pin a mode.
+        # Pricing mode: 'auto' follows the official DeepSeek CNY schedule:
+        # flat before 2026-08-17, weekday peak 9-12 & 14-18 Beijing, off-peak
+        # otherwise (weekends and Chinese statutory holidays are off-peak all
+        # day), plus the 2026-09-10 Flash price cut. Every usage settlement is
+        # priced at its own timestamp and its routed model.
+        # 'flat' / 'peak-offpeak' pin custom modelPrices entries to one tier.
+        # There is no global fallback: unpriced models are shown as unpriced.
         priceMode: auto
-        # Global fallback prices in CNY per 1M tokens (used for models not
-        # listed in modelPrices; defaults = deepseek-v4-flash table).
-        pricePerMInput: 1
-        pricePerMCacheRead: 0.02
-        pricePerMOutput: 2
-        # Peak-period fallback prices (Beijing 9-12 & 14-18).
-        pricePeakInput: 3
-        pricePeakCacheRead: 0.1
-        pricePeakOutput: 9
-        # Off-peak fallback prices.
-        priceOffpeakInput: 1.5
-        priceOffpeakCacheRead: 0.05
-        priceOffpeakOutput: 4.5
-        # Per-model price tables (CNY per 1M tokens). Built-in defaults cover
-        # deepseek-v4-flash and deepseek-v4-pro (flat + 2026-08-17 peak tiers);
-        # override or extend here. Costs are display-only estimates.
-        modelPrices:
-          deepseek-v4-flash:
-            flat:    { hit: 0.02, miss: 1,   output: 2 }
-            peak:    { hit: 0.10, miss: 3,   output: 9 }
-            offpeak: { hit: 0.05, miss: 1.5, output: 4.5 }
-          deepseek-v4-pro:
-            flat:    { hit: 0.025, miss: 3,  output: 6 }
-            peak:    { hit: 0.30,  miss: 9,  output: 27 }
-            offpeak: { hit: 0.15,  miss: 4.5, output: 13.5 }
+        # Optional custom per-model overrides (CNY per 1M tokens):
+        #   modelPrices:
+        #     some-model:
+        #       flat:    { hit: 0, miss: 0, output: 0 }
+        #       peak:    { hit: 0, miss: 0, output: 0 }
+        #       offpeak: { hit: 0, miss: 0, output: 0 }
+        # Do NOT repeat the official DeepSeek table here: the built-in schedule
+        # (deepseek-flash / deepseek-v4-pro, aliases and historical rates) is
+        # compiled into the plugin. An entry here overrides it.
+        # Models with neither an official rate nor an entry here are shown as
+        # "unpriced": their tokens count, but their cost is never guessed
+        # (community convention: do not silently bill unknown models as Flash).
+        # Costs are display-only estimates.
         # Monthly budget in CNY (0 = meter disabled).
         budgetMonthly: 0
+        # Native DeepSeek search: exact usage is always preferred when the
+        # official response can be observed. When it is missing, 0 reports a
+        # coverage gap only; a positive value (e.g. 0.02) estimates those
+        # calls per call and is shown separately as estimated cost.
+        searchEstimateCny: 0
         # Hide the whole HUD (pill + panel). Set to true from DSH settings to
         # silence the panel while keeping the plugin installed; flip back to
         # false (or remove the key) to restore.
