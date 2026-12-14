@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 jobs:
   publish:
@@ -30,23 +31,10 @@ jobs:
       - run: pnpm run build
       - run: pnpm run verify
 
-      # Fallback auth: if an npm automation token exists as the NPM_TOKEN
-      # repository secret, configure npm to use it. Without it, publishing
-      # falls back to Trusted Publisher (OIDC) — npmjs verifies the GitHub
-      # workflow identity configured on the package's settings page.
-      # (The secret is passed via env, not `if:` — secrets in `if`
-      # conditions are a known workflow-evaluation footgun.)
-      - name: Configure npm auth
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -n "$NPM_TOKEN" ]; then
-            # setup-node redirects npm config to $NPM_CONFIG_USERCONFIG
-            # (a temp file), so append the token where npm will read it.
-            target="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
-            printf '\n//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" >> "$target"
-          fi
-
+      # Trusted Publishing (OIDC): npm verifies this repository/workflow
+      # identity through the id-token permission above. The legacy NPM_TOKEN
+      # secret is intentionally not injected here anymore: a stale token made
+      # npm answer the publish request with 404.
       - name: Publish
         run: npm publish --provenance --access public
 
