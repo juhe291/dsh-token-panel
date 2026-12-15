@@ -21,7 +21,7 @@
 | 🔍 **Native search billing** | captures real usage from the official DeepSeek search response; unobserved calls become daily coverage gaps, with optional per-call `searchEstimateCny` estimates shown separately |
 | ⏱️ **Auto official schedule** | prices each usage settlement at its own instant with the official DeepSeek table (8/17 peak/off-peak revision, 9/10 Flash price cut, weekday/weekend/holiday rules) — no config change |
 | 🫧 **Hover to inspect values** | Steam-style follow bubble on live curves, per-point hover bubble on stats curves |
-| 🧊 **Liquid glass panel** | stronger backdrop blur/saturation, refractive highlights, a specular top rim and layered ambient shadows in both light and dark themes; the pill is the glassiest. Switch back to ordinary frosted glass in DSH Settings |
+| 🧊 **Liquid glass panel** | near-clear (4% tint, 1.2px blur) with a rounded-rect SDF displacement lens at the edge (up to 38px); hovering shows a smaller pointer halo and an 88px local distortion lens, both fading out on leave; unified light/dark treatment, pill included. Switch back to ordinary frosted glass in DSH Settings |
 | 🔄 **Update check** | one-click check for the latest GitHub release from DSH Settings, with a link to the release page (10-minute cache; falls back to raw package.json when the API is unavailable) |
 | 🎛️ **Time scrubber** | look back through live history, pan stats to earlier periods |
 | ✏️ **Click-to-edit budget / balance** | inline editing in the stats view; balance decreases locally with token consumption |
@@ -127,7 +127,7 @@ dsh plugin --profile web remove dsh-token-panel
 ### DSH Settings
 
 - **Hide HUD**: hides the entire panel (pill included)
-- **Glass effect**: `Liquid glass` (default, with refractive highlights) / `Frosted` (quieter, cheaper to render) — switches immediately and is saved in this browser
+- **Glass effect**: `Liquid glass` (default — near-clear with an SDF edge lens and pointer local distortion) / `Frosted` (quieter, cheaper to render) — switches immediately and is saved in this browser
 - **Check for updates**: compares the installed version with the latest GitHub Releases tag (semver, prerelease-aware), shows the release page link when newer, cached for 10 minutes
 
 ---

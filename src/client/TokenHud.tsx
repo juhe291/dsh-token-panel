@@ -56,6 +56,106 @@ const GLASS_CHANGE_EVENT = 'dsh-token-panel-glass-change'
 function readGlassStyle(): GlassStyle {
   try { return window.localStorage.getItem(GLASS_STORAGE_KEY) === 'frosted' ? 'frosted' : 'liquid' } catch { return 'liquid' }
 }
+/** Shared SVG lenses. The maps encode a rounded-rect SDF as R/G offsets so
+ *  backdrop-filter bends the view mostly at the curved edge (like a thick
+ *  glass bevel), leaving the centre clearer. Foreground text stays crisp. */
+const GLASS_PANEL_LENS_ID = 'dsh-token-panel-liquid-lens'
+const GLASS_CHIP_LENS_ID = 'dsh-token-panel-liquid-chip-lens'
+const GLASS_POINTER_LENS_ID = 'dsh-token-panel-liquid-pointer-lens'
+interface LensSpec { readonly width: number; readonly height: number; readonly radius: number; readonly edge: number; readonly shift: number }
+const PANEL_LENS: LensSpec = { width: 360, height: 280, radius: 24, edge: 44, shift: 38 }
+const CHIP_LENS: LensSpec = { width: 200, height: 34, radius: 17, edge: 16, shift: 16 }
+/** A tiny circular lens that follows the pointer inside the hover halo. */
+const POINTER_LENS: LensSpec = { width: 64, height: 64, radius: 32, edge: 32, shift: 18 }
+const lensMapCache = new Map<string, string>()
+function buildLensMap(spec: LensSpec): string | null {
+  const key = `${spec.width}x${spec.height}:${spec.radius}:${spec.edge}:${spec.shift}`
+  const cached = lensMapCache.get(key)
+  if (cached !== undefined) return cached
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = spec.width
+    canvas.height = spec.height
+    const ctx = canvas.getContext('2d')
+    if (ctx === null) return null
+    const image = ctx.createImageData(spec.width, spec.height)
+    const data = image.data
+    const halfW = spec.width / 2
+    const halfH = spec.height / 2
+    const radius = Math.min(spec.radius, halfW, halfH)
+    const bx = halfW - radius
+    const by = halfH - radius
+    for (let y = 0; y < spec.height; y++) {
+      for (let x = 0; x < spec.width; x++) {
+        const px = x + 0.5 - halfW
+        const py = y + 0.5 - halfH
+        const qx = Math.abs(px) - bx
+        const qy = Math.abs(py) - by
+        const ox = Math.max(qx, 0)
+        const oy = Math.max(qy, 0)
+        const sd = Math.min(Math.max(qx, qy), 0) + Math.hypot(ox, oy) - radius
+        const depth = -sd
+        let dx = 0
+        let dy = 0
+        if (depth > 0 && depth < spec.edge) {
+          const t = 1 - depth / spec.edge
+          const amount = Math.pow(t, 1.8) * spec.shift
+          let gx = 0
+          let gy = 0
+          if (qx > 0 && qy > 0) {
+            const length = Math.hypot(qx, qy) || 1
+            gx = Math.sign(px) * qx / length
+            gy = Math.sign(py) * qy / length
+          } else if (qx > qy) {
+            gx = Math.sign(px)
+          } else {
+            gy = Math.sign(py)
+          }
+          // Pull samples from closer to the centre at the edge: this is the
+          // lens/bevel bend; the centre of the surface stays undistorted.
+          dx = -gx * amount
+          dy = -gy * amount
+        }
+        const i = (y * spec.width + x) * 4
+        data[i] = Math.round(127.5 + (dx / spec.shift) * 127.5)
+        data[i + 1] = Math.round(127.5 + (dy / spec.shift) * 127.5)
+        data[i + 2] = 128
+        data[i + 3] = 255
+      }
+    }
+    ctx.putImageData(image, 0, 0)
+    const url = canvas.toDataURL('image/png')
+    lensMapCache.set(key, url)
+    return url
+  } catch {
+    return null
+  }
+}
+function GlassLensDefs(): JSX.Element {
+  const maps = useMemo(() => ({
+    panel: buildLensMap(PANEL_LENS),
+    chip: buildLensMap(CHIP_LENS),
+    pointer: buildLensMap(POINTER_LENS),
+  }), [])
+  return (
+    <svg className={css.glassDefs} width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        <filter id={GLASS_PANEL_LENS_ID} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+          {maps.panel !== null && <feImage href={maps.panel} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="lens" />}
+          <feDisplacementMap in="SourceGraphic" in2="lens" scale={PANEL_LENS.shift * 2} xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+        <filter id={GLASS_CHIP_LENS_ID} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+          {maps.chip !== null && <feImage href={maps.chip} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="lens" />}
+          <feDisplacementMap in="SourceGraphic" in2="lens" scale={CHIP_LENS.shift * 2} xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+        <filter id={GLASS_POINTER_LENS_ID} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+          {maps.pointer !== null && <feImage href={maps.pointer} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="pointerLens" />}
+          <feDisplacementMap in="SourceGraphic" in2="pointerLens" scale={POINTER_LENS.shift * 2} xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </defs>
+    </svg>
+  )
+}
 
 /** Time-range options for the history curve. */
 const RANGES: readonly { label: string; ms: number }[] = [
@@ -226,6 +326,7 @@ function CollapsedChip({ total, cumulative, tps, t }: {
 }) {
   return (
     <button type="button" className={css.chip} aria-label={t('openPanel')}>
+      <span className={css.glassGlint} aria-hidden="true" />
       <span className={css.chipDot} aria-hidden />
       <span className={css.chipLabel}>TOKEN</span>
       <span className={css.chipValue}>{formatNumber(total)}</span>
@@ -455,6 +556,19 @@ export function TokenHud({ t, sessionsList }: {
   } | null>(null)
   const hintSeqRef = useRef(0)
 
+  /** Bottom-right corner to preserve while toggling panel/pill size. */
+  const positionAnchorRef = useRef<{ right: number; bottom: number } | null>(null)
+  const setPanelOpen = (next: boolean): void => {
+    const host = hostRef.current
+    if (host !== null && position !== null) {
+      const rect = host.getBoundingClientRect()
+      positionAnchorRef.current = { right: rect.right, bottom: rect.bottom }
+    } else {
+      positionAnchorRef.current = null
+    }
+    setOpen(next)
+  }
+
   /** Show the auto-fading hint bubble under/above an element. */
   const showHint = (text: string, el: HTMLElement, above = false): void => {
     const host = hostRef.current
@@ -475,10 +589,29 @@ export function TokenHud({ t, sessionsList }: {
   /** Dismiss the hint bubble (pointer left, or the 2s animation ended). */
   const hideHint = (): void => { setHint(null) }
 
-  // When the panel OPENS at a dragged (left/top) position, nudge it back
-  // inside the viewport once so it renders fully. Runs only on the open
-  // transition — dragging afterwards keeps the 48px overhang behavior.
+  // When the HUD toggles between the wide panel and the compact pill at a
+  // dragged/preset position, keep its bottom-right corner anchored. Without
+  // this, left/top stays put and the pill jumps to the panel's old top-left.
+  // The default (CSS bottom-right) position needs no state adjustment.
   useLayoutEffect(() => {
+    const host = hostRef.current
+    if (host === null) return
+    const anchor = positionAnchorRef.current
+    if (anchor !== null) {
+      positionAnchorRef.current = null
+      const rect = host.getBoundingClientRect()
+      let x = anchor.right - rect.width
+      let y = anchor.bottom - rect.height
+      if (open && panelRef.current !== null) {
+        const panelRect = panelRef.current.getBoundingClientRect()
+        const maxX = Math.max(8, window.innerWidth - panelRect.width - 8)
+        const maxY = Math.max(8, window.innerHeight - panelRect.height - 8)
+        x = Math.min(Math.max(x, 8), maxX)
+        y = Math.min(Math.max(y, 8), maxY)
+      }
+      setPosition({ x, y })
+      return
+    }
     if (!open || panelRef.current === null) return
     const rect = panelRef.current.getBoundingClientRect()
     const maxX = Math.max(8, window.innerWidth - rect.width - 8)
@@ -490,6 +623,29 @@ export function TokenHud({ t, sessionsList }: {
       return x === current.x && y === current.y ? current : { x, y }
     })
   }, [open])
+
+  // A saved left/top position can fall outside the viewport after the window
+  // shrinks (the HUD then looks like it disappeared). Pull it back in whenever
+  // the viewport changes, and once on mount.
+  useEffect(() => {
+    const clampToViewport = (): void => {
+      const host = hostRef.current
+      if (host === null) return
+      const rect = host.getBoundingClientRect()
+      if (rect.width <= 0) return
+      const maxX = Math.max(8, window.innerWidth - rect.width - 8)
+      const maxY = Math.max(8, window.innerHeight - rect.height - 8)
+      setPosition((current) => {
+        if (current === null) return current
+        const x = Math.min(Math.max(current.x, 8), maxX)
+        const y = Math.min(Math.max(current.y, 8), maxY)
+        return x === current.x && y === current.y ? current : { x, y }
+      })
+    }
+    clampToViewport()
+    window.addEventListener('resize', clampToViewport)
+    return () => { window.removeEventListener('resize', clampToViewport) }
+  }, [])
 
   // Close the long-press menu on any outside pointerdown.
   useEffect(() => {
@@ -543,9 +699,21 @@ export function TokenHud({ t, sessionsList }: {
     const moved = drag?.moved ?? false
     const menuShown = longPressTriggeredRef.current
     onDragEnd()
-    if (!moved && !menuShown) setOpen(true)
+    if (!moved && !menuShown) setPanelOpen(true)
+  }
+  /** Feed the pointer position into the glass rim-light sheen. */
+  const trackGlassPointer = (event: React.PointerEvent<HTMLElement>): void => {
+    const host = hostRef.current
+    if (host !== null) {
+      const rect = host.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0) {
+        host.style.setProperty('--tp-glass-pointer-x', `${((event.clientX - rect.left) / rect.width * 100).toFixed(2)}%`)
+        host.style.setProperty('--tp-glass-pointer-y', `${((event.clientY - rect.top) / rect.height * 100).toFixed(2)}%`)
+      }
+    }
   }
   const onDragMove = (event: React.PointerEvent<HTMLElement>): void => {
+    trackGlassPointer(event)
     const drag = dragState.current
     if (drag === null) return
     const dx = event.clientX - drag.startX
@@ -899,13 +1067,15 @@ export function TokenHud({ t, sessionsList }: {
     return (
       <div ref={hostRef} className={css.host} style={{ ...hostStyle, cursor: 'grab' }} data-token-hud data-glass={glassStyle}
         {...dragHandlers} onPointerUp={onPillPointerUp}>
+        <GlassLensDefs />
         <CollapsedChip total={0} t={t} />
       </div>
     )
   }
 
   return (
-    <div ref={hostRef} className={css.host} style={hostStyle} data-token-hud data-glass={glassStyle}>
+    <div ref={hostRef} className={css.host} style={hostStyle} onPointerMove={trackGlassPointer} data-token-hud data-glass={glassStyle}>
+      <GlassLensDefs />
       {pressMenu && (
         <div className={css.pressMenu} data-press-menu>
           <button
@@ -1019,6 +1189,7 @@ export function TokenHud({ t, sessionsList }: {
       )}
       {open && (
         <aside className={css.panel} data-token-panel ref={panelRef}>
+          <span className={css.glassGlint} aria-hidden="true" />
           <header className={css.head} {...dragHandlers} data-hud-handle data-hud-hint={t('hoverHint')}>
             <span className={css.title}>
               <span className={css.titleMark} aria-hidden />{t('token')}
@@ -1031,7 +1202,7 @@ export function TokenHud({ t, sessionsList }: {
             <button
               type="button"
               className={css.closeButton}
-              onClick={() => { setOpen(false) }}
+              onClick={() => { setPanelOpen(false) }}
               onPointerDown={(event) => { event.stopPropagation() }}
               aria-label={t('close')}
             >
