@@ -38,19 +38,7 @@
 
 ## Installation
 
-### From npm
-
-```sh
-dsh plugin --profile web add dsh-token-panel@0.5.0
-```
-
-The npm package ships the built `lib/` artifacts — **no local build needed**. Use the **current latest version** in the command (bump it on each new release, see [Publishing a release](#publishing-a-release)).
-
-> ⚠️ **Why an exact version?** A freshly published release (under the ~24h supply-chain minimum release age) can make pnpm's `@latest` resolution fall back to an older version; an explicit version always installs the newest fixed release. Once the package is older than the policy cutoff, `@latest` becomes reliable.
-
-> ⚠️ **Got an old version?** Reinstall with the exact version above and confirm `npm view dsh-token-panel dist-tags.latest` reports the newest release.
-
-### From GitHub
+### From GitHub (recommended)
 
 ```sh
 dsh plugin --profile web add github:juhe291/dsh-token-panel
@@ -66,7 +54,7 @@ dsh plugin --profile web add C:\path\to\dsh-token-panel
 
 > ⚠️ **pnpm ≥ 10 blocks Git build scripts**: if the first install fails with `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`, add the `allowBuilds` entry printed in the error to the `pnpm-workspace.yaml` in your profile directory, then re-run the install command. This package ships a `prepare` build script **and** committed `lib/` artifacts, so it works with or without allowlisted builds.
 
-> ⚠️ **Git / local installs need Node ≥ 22.5**: source installs run the `prepare` build (pnpm 11.7 is pinned via the `packageManager` field and uses `node:sqlite`), so Node 20 fails to build. Prefer the npm install — no build required.
+> ⚠️ **Git / local installs need Node ≥ 22.5**: source installs run the `prepare` build (pnpm 11.7 is pinned via the `packageManager` field and uses `node:sqlite`), so Node 20 fails to build.
 
 > ⚠️ **`dsh` not recognized**: `dsh` is the DSH CLI. If your shell says the command is not found, install it globally first (`npm install -g @deepseek-ai/dsh`), then open a new terminal and re-run the commands above.
 

@@ -38,19 +38,7 @@
 
 ## 安装
 
-### 从 npm 安装（推荐）
-
-```sh
-dsh plugin --profile web add dsh-token-panel@0.5.0
-```
-
-npm 包直接使用打包好的 `lib/` 产物，**无需本机构建**。命令里的版本号请写**当前最新版**（发布新版本后同步更新此处，见 [发布新版本](#发布新版本)）。
-
-> ⚠️ **为什么要写精确版本号？** 新发布的版本（不足约 24 小时）会被 DSH 的 supply-chain 年龄校验拦截，`@latest` 可能被 pnpm 解析回较早版本；显式写版本号才能保证装到最新且修好的版本。包龄超过门槛后 `@latest` 才可靠。
-
-> ⚠️ **装到了旧版本？** 若安装后版本不是最新，改用精确版本重装（如上命令），并确认 `npm view dsh-token-panel dist-tags.latest` 显示的是最新版。
-
-### 从 GitHub 安装
+### 从 GitHub 安装（推荐）
 
 ```sh
 dsh plugin --profile web add github:juhe291/dsh-token-panel
@@ -66,7 +54,7 @@ dsh plugin --profile web add C:\path\to\dsh-token-panel
 
 > ⚠️ **pnpm ≥ 10 拦截 Git 构建脚本**：首次安装若提示 `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`，按提示把报错中的 `allowBuilds` 条目加入 profile 目录下的 `pnpm-workspace.yaml`，然后重跑安装命令。这是 pnpm 的安全机制（Git 依赖需要显式允许执行构建脚本），本包已自带 `prepare` 构建脚本与提交好的 `lib/` 产物，允许后即可正常安装。
 
-> ⚠️ **从 GitHub / 本地安装需要 Node ≥ 22.5**：源码安装会执行 `prepare` 构建（pnpm 11.7 由 `packageManager` 字段固定，依赖 `node:sqlite`），Node 20 会构建失败。推荐从 npm 安装——无需构建。
+> ⚠️ **从 GitHub / 本地安装需要 Node ≥ 22.5**：源码安装会执行 `prepare` 构建（pnpm 11.7 由 `packageManager` 字段固定，依赖 `node:sqlite`），Node 20 会构建失败。
 
 > ⚠️ **`dsh` 命令找不到**：`dsh` 是 DSH 自带的 CLI。若提示"无法将 dsh 识别为命令"，先全局安装：`npm install -g @deepseek-ai/dsh`，然后重开一个终端再执行上面的命令。
 
